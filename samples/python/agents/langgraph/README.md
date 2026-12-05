@@ -1,3 +1,7 @@
+# 在langgraph 文件夹下执行如下命令
+# 用来安装这个项目的依赖， 该命令会执行pyproject.toml 文件中的依赖安装
+pip install -e .
+
 # LangGraph Currency Agent with A2A Protocol
 
 This sample demonstrates a currency conversion agent built with [LangGraph](https://langchain-ai.github.io/langgraph/) and exposed through the A2A protocol. It showcases conversational interactions with support for multi-turn dialogue and streaming responses.
