@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import os
 import uuid
 
 from typing import List
@@ -71,9 +72,22 @@ class HostAgent:
             agent_info.append(json.dumps(ra))
         self.agents = '\n'.join(agent_info)
 
+    def _build_model(self):
+        # 如果配置了 OPENAI_API_KEY，则通过 LiteLLM 使用 OpenAI 兼容模型；
+        # 否则回退到原来的 Gemini。
+        if os.getenv('OPENAI_API_KEY'):
+            from google.adk.models.lite_llm import LiteLlm
+
+            return LiteLlm(
+                model=f"openai/{os.getenv('OPENAI_MODEL', 'gpt-4o-mini')}",
+                api_key=os.getenv('OPENAI_API_KEY'),
+                api_base=os.getenv('OPENAI_BASE_URL') or None,
+            )
+        return 'gemini-2.0-flash-001'
+
     def create_agent(self) -> Agent:
         return Agent(
-            model='gemini-2.0-flash-001',
+            model=self._build_model(),
             name='host_agent',
             instruction=self.root_instruction,
             before_model_callback=self.before_model_callback,
