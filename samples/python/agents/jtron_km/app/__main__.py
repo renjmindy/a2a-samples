@@ -29,7 +29,10 @@ class MissingConfigError(RuntimeError):
 
 
 def _load_backend_config() -> BackendConfig:
-    base_url = os.getenv("JTRON_BASE_URL", "http://localhost:9000")
+    # Use 127.0.0.1 not localhost: on some Docker setups, ::1 → published
+    # port is accepted by docker-proxy but drops the forwarded request,
+    # which hangs httpx. IPv4 loopback bypasses that.
+    base_url = os.getenv("JTRON_BASE_URL", "http://127.0.0.1:9000")
     email = os.getenv("JTRON_SERVICE_EMAIL")
     password = os.getenv("JTRON_SERVICE_PASSWORD")
     if not email or not password:
