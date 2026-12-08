@@ -34,7 +34,13 @@ class JtronBackendClient:
     def __init__(self, cfg: BackendConfig):
         self._cfg = cfg
         timeout = httpx.Timeout(cfg.request_timeout_s, connect=cfg.connect_timeout_s)
-        self._client = httpx.AsyncClient(base_url=cfg.base_url, timeout=timeout)
+        # verify=False: the Jtron backend serves HTTPS with a self-signed cert
+        # for LAN traffic. Both the KM agent and the backend live on the same
+        # host, so the TLS is only there because the backend is a dual-purpose
+        # (browser + API) server. Disabling verification is fine in this path.
+        self._client = httpx.AsyncClient(
+            base_url=cfg.base_url, timeout=timeout, verify=False
+        )
         self._logged_in = False
 
     async def aclose(self) -> None:
