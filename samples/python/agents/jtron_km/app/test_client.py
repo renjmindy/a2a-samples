@@ -30,12 +30,15 @@ async def _run(base_url: str, query: str, streaming: bool) -> None:
 
         client = A2AClient(httpx_client=httpx_client, agent_card=card)
 
+        # Note: no taskId on a new conversation — the server generates one.
+        # Passing a client-made taskId tells the server "resume task X", which
+        # errors (-32001) if X doesn't exist. For multi-turn, reuse the taskId
+        # the server returned on the first turn.
         payload = {
             "message": {
                 "role": "user",
                 "parts": [{"kind": "text", "text": query}],
                 "messageId": uuid4().hex,
-                "taskId": uuid4().hex,
                 "contextId": uuid4().hex,
             }
         }
