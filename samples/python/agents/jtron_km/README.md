@@ -42,7 +42,7 @@ one by hitting the backend from the same box:
 ```bash
 curl -X POST http://localhost:9000/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"email":"a2a-km-agent@jtron.local","password":"<STRONG_PASSWORD>","display_name":"A2A KM Agent"}'
+  -d '{"email":"a2a-km-agent@jtron.ai","password":"<STRONG_PASSWORD>","display_name":"A2A KM Agent"}'
 ```
 
 Expected: HTTP 201 with the user object. The password you set here goes into
@@ -76,7 +76,7 @@ You should see:
 
 ```
 INFO: Jtron KM agent card advertised at http://192.168.3.56:9001/
-INFO: Backend: http://localhost:9000 (user: a2a-km-agent@jtron.local)
+INFO: Backend: https://127.0.0.1:9000 (user: a2a-km-agent@jtron.ai)
 INFO: Uvicorn running on http://0.0.0.0:9001
 ```
 
