@@ -1,8 +1,8 @@
 """CLI smoke test for the Jtron KM A2A agent.
 
 Usage:
-    uv run python -m app.test_client                # defaults to http://localhost:9000
-    uv run python -m app.test_client --base http://192.168.3.56:9000
+    uv run python -m app.test_client                # defaults to http://localhost:9001
+    uv run python -m app.test_client --base http://192.168.3.56:9001
     uv run python -m app.test_client --query "更換電源模組的標準步驟是什麼？"
 """
 
@@ -60,7 +60,7 @@ async def _run(base_url: str, query: str, streaming: bool) -> None:
 
 
 @click.command()
-@click.option("--base", "base_url", default="http://localhost:9000", help="Agent base URL")
+@click.option("--base", "base_url", default="http://localhost:9001", help="Agent base URL")
 @click.option("--query", default="請問更換電源模組的標準步驟是什麼？")
 @click.option("--streaming/--no-streaming", default=True)
 def main(base_url: str, query: str, streaming: bool) -> None:

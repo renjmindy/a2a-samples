@@ -6,11 +6,11 @@ A2A remote agent that fronts the **Jtron Maintenance RAG** backend
 ```
 ┌─ client agent (CLI or mesop UI) ─┐
 │                                  │   A2A JSON-RPC / streaming
-│  →  host agent (ADK, :12000) ────┼──→ Jtron KM agent (:9000)
+│  →  host agent (ADK, :12000) ────┼──→ Jtron KM agent (:9001)
 │                                  │        │
 └──────────────────────────────────┘        │  POST /sessions/{id}/messages (SSE)
                                             ▼
-                                 Jtron RAG backend (:8686)
+                                 Jtron RAG backend (:9000)
                                             │
                                             ▼
                                      DGX Spark RAG (:53)
@@ -40,7 +40,7 @@ The backend uses cookie auth, so the KM agent needs a real user row. Register
 one by hitting the backend from the same box:
 
 ```bash
-curl -X POST http://localhost:8686/auth/register \
+curl -X POST http://localhost:9000/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"a2a-km-agent@jtron.local","password":"<STRONG_PASSWORD>","display_name":"A2A KM Agent"}'
 ```
@@ -68,28 +68,28 @@ uv sync
 
 ```bash
 uv run python -m app \
-  --host 0.0.0.0 --port 9000 \
-  --public-url http://192.168.3.56:9000/
+  --host 0.0.0.0 --port 9001 \
+  --public-url http://192.168.3.56:9001/
 ```
 
 You should see:
 
 ```
-INFO: Jtron KM agent card advertised at http://192.168.3.56:9000/
-INFO: Backend: http://localhost:8686 (user: a2a-km-agent@jtron.local)
-INFO: Uvicorn running on http://0.0.0.0:9000
+INFO: Jtron KM agent card advertised at http://192.168.3.56:9001/
+INFO: Backend: http://localhost:9000 (user: a2a-km-agent@jtron.local)
+INFO: Uvicorn running on http://0.0.0.0:9001
 ```
 
 ### 6. Open the LAN port (Ubuntu / ufw)
 
 ```bash
-sudo ufw allow from 192.168.3.0/24 to any port 9000 proto tcp
+sudo ufw allow from 192.168.3.0/24 to any port 9001 proto tcp
 ```
 
 ### 7. Smoke-test from another LAN machine
 
 ```bash
-curl http://192.168.3.56:9000/.well-known/agent.json | jq .
+curl http://192.168.3.56:9001/.well-known/agent.json | jq .
 ```
 
 You should get the `Jtron KM Agent` card.
@@ -99,7 +99,7 @@ CLI end-to-end:
 ```bash
 cd ~/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km
 uv run python -m app.test_client \
-  --base http://192.168.3.56:9000 \
+  --base http://192.168.3.56:9001 \
   --query "請問更換電源模組的標準步驟是什麼？"
 ```
 
@@ -116,7 +116,7 @@ Open `http://192.168.3.56:12000` in a browser, go to **Agents → Add Remote
 Agent**, and enter:
 
 ```
-http://192.168.3.56:9000
+http://192.168.3.56:9001
 ```
 
 Then start a conversation. The host agent (ADK) will discover the KM skill
@@ -137,7 +137,7 @@ Wants=network-online.target
 User=jtron
 WorkingDirectory=/home/jtron/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km
 EnvironmentFile=/home/jtron/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km/.env
-ExecStart=/home/jtron/.local/bin/uv run python -m app --host 0.0.0.0 --port 9000 --public-url http://192.168.3.56:9000/
+ExecStart=/home/jtron/.local/bin/uv run python -m app --host 0.0.0.0 --port 9001 --public-url http://192.168.3.56:9001/
 Restart=on-failure
 RestartSec=5
 

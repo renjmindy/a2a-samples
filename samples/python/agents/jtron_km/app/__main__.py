@@ -1,4 +1,4 @@
-"""Launch the Jtron KM A2A remote agent on 0.0.0.0:9000 by default."""
+"""Launch the Jtron KM A2A remote agent on 0.0.0.0:9001 by default."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class MissingConfigError(RuntimeError):
 
 
 def _load_backend_config() -> BackendConfig:
-    base_url = os.getenv("JTRON_BASE_URL", "http://localhost:8686")
+    base_url = os.getenv("JTRON_BASE_URL", "http://localhost:9000")
     email = os.getenv("JTRON_SERVICE_EMAIL")
     password = os.getenv("JTRON_SERVICE_PASSWORD")
     if not email or not password:
@@ -42,11 +42,11 @@ def _load_backend_config() -> BackendConfig:
 
 @click.command()
 @click.option("--host", default="0.0.0.0", help="Interface to bind")
-@click.option("--port", default=9000, help="TCP port")
+@click.option("--port", default=9001, help="TCP port")
 @click.option(
     "--public-url",
     default=None,
-    help="URL advertised in the agent card (e.g. http://192.168.3.56:9000/)",
+    help="URL advertised in the agent card (e.g. http://192.168.3.56:9001/)",
 )
 def main(host: str, port: int, public_url: str | None) -> None:
     try:
