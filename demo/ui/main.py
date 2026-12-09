@@ -4,16 +4,19 @@ run:
 """
 
 import os
+import time
 import httpx
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 import mesop as me
 
 from components.api_key_dialog import api_key_dialog
 from components.page_scaffold import page_scaffold
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.wsgi import WSGIMiddleware
+from fastapi.responses import RedirectResponse
 from pages.agent_list import agent_list_page
 from pages.conversation import conversation_page
 from pages.event_list import event_list_page
@@ -196,6 +199,55 @@ if __name__ == '__main__':
 
     # Set the client to talk to the server
     host_agent_service.server_url = f'http://{host}:{port}'
+
+    # --- Jtron backend auth gate -------------------------------------------
+    # Gate every HTTP request on the backend's jtron_session cookie. Backend
+    # is reached locally over https with a self-signed cert; login is at the
+    # LAN URL the browser already uses. Set JTRON_AUTH_DISABLED=1 to skip.
+    _BACKEND_URL = os.getenv('JTRON_BACKEND_URL', 'https://127.0.0.1:9000')
+    _BACKEND_LOGIN_URL = os.getenv(
+        'JTRON_BACKEND_LOGIN_URL', 'https://192.168.3.56:9000/login'
+    )
+    _AUTH_DISABLED = os.getenv('JTRON_AUTH_DISABLED', '').lower() in {
+        '1', 'true', 'yes'
+    }
+    _auth_cache: dict[str, tuple[float, str]] = {}
+    _AUTH_TTL = 60.0
+
+    async def _validate_cookie(cookie: str) -> str | None:
+        now = time.time()
+        hit = _auth_cache.get(cookie)
+        if hit and hit[0] > now:
+            return hit[1]
+        try:
+            async with httpx.AsyncClient(verify=False, timeout=5.0) as client:
+                r = await client.get(
+                    f'{_BACKEND_URL}/auth/me',
+                    cookies={'jtron_session': cookie},
+                )
+            if r.status_code != 200:
+                return None
+            email = r.json().get('email')
+            _auth_cache[cookie] = (now + _AUTH_TTL, email)
+            return email
+        except Exception:
+            return None
+
+    @app.middleware('http')
+    async def require_backend_auth(request: Request, call_next):
+        if _AUTH_DISABLED:
+            return await call_next(request)
+        cookie = request.cookies.get('jtron_session')
+        next_url = quote(str(request.url), safe='')
+        login_redirect = f'{_BACKEND_LOGIN_URL}?next={next_url}'
+        if not cookie:
+            return RedirectResponse(login_redirect, status_code=302)
+        email = await _validate_cookie(cookie)
+        if email is None:
+            return RedirectResponse(login_redirect, status_code=302)
+        request.state.user_email = email
+        return await call_next(request)
+    # -----------------------------------------------------------------------
 
     uvicorn.run(
         app,
