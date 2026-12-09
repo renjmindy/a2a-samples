@@ -243,6 +243,7 @@ if __name__ == '__main__':
     }
     _COOKIE = 'a2a_session'
     _PUBLIC_PATHS = {'/login', '/logout'}
+    _LOOPBACK = {'127.0.0.1', '::1'}
     _auth_cache: dict[str, tuple[float, str]] = {}
     _AUTH_TTL = 60.0
 
@@ -336,6 +337,11 @@ padding:9px;font-weight:600;cursor:pointer}}
     @app.middleware('http')
     async def require_backend_auth(request: Request, call_next):
         if _AUTH_DISABLED or request.url.path in _PUBLIC_PATHS:
+            return await call_next(request)
+        # The UI's server-side state code calls this app's own JSON API
+        # (/conversation/*, /agent/*, ...) over loopback without cookies.
+        # Let loopback through; everything from the LAN stays gated.
+        if request.client and request.client.host in _LOOPBACK:
             return await call_next(request)
         token = request.cookies.get(_COOKIE)
         email = await _validate_token(token) if token else None
