@@ -18,8 +18,11 @@ UNIT_PATH="/etc/systemd/system/${SERVICE_NAME}"
 AGENT_DIR="/home/jtron/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km"
 UV_BIN="/home/jtron/.local/bin/uv"
 RUN_USER="jtron"
-LISTEN_PORT="9001"
-PUBLIC_URL="http://192.168.3.56:${LISTEN_PORT}/"
+LISTEN_PORT="9002"
+# Bind + advertise on localhost: the KM agent is only called by the mesop UI
+# on the same box. Flip these to the LAN IP if an external client needs it.
+BIND_HOST="127.0.0.1"
+PUBLIC_URL="http://127.0.0.1:${LISTEN_PORT}/"
 
 # Sanity: things the unit will reference must exist, or we fail loudly now
 # instead of after systemd has tried five times.
@@ -38,7 +41,7 @@ Wants=network-online.target
 User=${RUN_USER}
 WorkingDirectory=${AGENT_DIR}
 EnvironmentFile=${AGENT_DIR}/.env
-ExecStart=${UV_BIN} run python -m app --host 0.0.0.0 --port ${LISTEN_PORT} --public-url ${PUBLIC_URL}
+ExecStart=${UV_BIN} run python -m app --host ${BIND_HOST} --port ${LISTEN_PORT} --public-url ${PUBLIC_URL}
 Restart=on-failure
 RestartSec=5
 # A2A streams can be long; give the process plenty of time to shut down cleanly.
@@ -48,8 +51,10 @@ TimeoutStopSec=30
 WantedBy=multi-user.target
 EOF
 
-echo ">> Stopping any existing nohup copy on port ${LISTEN_PORT}"
-pkill -f "python -m app --host 0.0.0.0 --port ${LISTEN_PORT}" 2>/dev/null || true
+echo ">> Stopping any existing nohup / older-port copies"
+pkill -f 'python -m app --host 0\.0\.0\.0 --port 9001' 2>/dev/null || true   # legacy port 9001
+pkill -f 'python -m app --host 127\.0\.0\.1 --port 9001' 2>/dev/null || true
+pkill -f 'python -m app .* --port 9002' 2>/dev/null || true
 sleep 1
 
 echo ">> systemctl daemon-reload"
@@ -72,6 +77,7 @@ echo
 echo "===== smoke test ====="
 if curl -s -o /dev/null -w 'agent-card HTTP %{http_code}\n' "http://127.0.0.1:${LISTEN_PORT}/.well-known/agent.json"; then
     echo "If HTTP 200, the service is live."
+    echo "The mesop UI should Add Remote Agent at: ${PUBLIC_URL}"
 fi
 
 echo

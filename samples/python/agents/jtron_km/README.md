@@ -6,15 +6,19 @@ A2A remote agent that fronts the **Jtron Maintenance RAG** backend
 ```
 ┌─ client agent (CLI or mesop UI) ─┐
 │                                  │   A2A JSON-RPC / streaming
-│  →  host agent (ADK, :12000) ────┼──→ Jtron KM agent (:9001)
+│  →  host agent (ADK, :9001) ─────┼──→ Jtron KM agent (:9002, localhost)
 │                                  │        │
 └──────────────────────────────────┘        │  POST /sessions/{id}/messages (SSE)
                                             ▼
                                  Jtron RAG backend (:9000)
                                             │
                                             ▼
-                                     DGX Spark RAG (:53)
+                                   DGX Spark vLLM (:8000)
 ```
+
+Port choices are driven by the LAN router allow-list (9000, 9001 are open;
+the KM agent sits on :9002 bound to 127.0.0.1 only, which mesop reaches
+via localhost).
 
 The KM agent is a thin A2A ↔ SSE adapter. Every token the backend streams is
 forwarded as an A2A `working` status update; the final text + citations become
@@ -68,28 +72,33 @@ uv sync
 
 ```bash
 uv run python -m app \
-  --host 0.0.0.0 --port 9001 \
-  --public-url http://192.168.3.56:9001/
+  --host 127.0.0.1 --port 9002 \
+  --public-url http://127.0.0.1:9002/
 ```
 
 You should see:
 
 ```
-INFO: Jtron KM agent card advertised at http://192.168.3.56:9001/
+INFO: Jtron KM agent card advertised at http://127.0.0.1:9002/
 INFO: Backend: https://127.0.0.1:9000 (user: a2a-km-agent@jtron.ai)
-INFO: Uvicorn running on http://0.0.0.0:9001
+INFO: Uvicorn running on http://127.0.0.1:9002
 ```
 
 ### 6. Open the LAN port (Ubuntu / ufw)
 
+No firewall change needed for the KM agent — it binds to 127.0.0.1 only.
+The mesop UI (next section) is what the LAN connects to:
+
 ```bash
 sudo ufw allow from 192.168.3.0/24 to any port 9001 proto tcp
+sudo ufw allow from 192.168.2.0/24 to any port 9001 proto tcp
 ```
 
 ### 7. Smoke-test from another LAN machine
 
 ```bash
-curl http://192.168.3.56:9001/.well-known/agent.json | jq .
+# From the jtron box (KM agent is localhost-only)
+curl -s http://127.0.0.1:9002/.well-known/agent.json | jq .
 ```
 
 You should get the `Jtron KM Agent` card.
@@ -99,7 +108,7 @@ CLI end-to-end:
 ```bash
 cd ~/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km
 uv run python -m app.test_client \
-  --base http://192.168.3.56:9001 \
+  --base http://localhost:9002 \
   --query "請問更換電源模組的標準步驟是什麼？"
 ```
 
@@ -109,14 +118,14 @@ On the same server, run the demo UI (mesop + ADK host agent):
 
 ```bash
 cd ~/mySageMaker/GenAI/A2A/a2a-samples/demo/ui
-uv run main.py            # binds :12000 by default
+A2A_UI_PORT=9001 uv run main.py            # :9001 is in the LAN router allow-list
 ```
 
-Open `http://192.168.3.56:12000` in a browser, go to **Agents → Add Remote
+Open `http://192.168.3.56:9001` in a browser, go to **Agents → Add Remote
 Agent**, and enter:
 
 ```
-http://192.168.3.56:9001
+http://127.0.0.1:9002
 ```
 
 Then start a conversation. The host agent (ADK) will discover the KM skill
@@ -137,7 +146,7 @@ Wants=network-online.target
 User=jtron
 WorkingDirectory=/home/jtron/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km
 EnvironmentFile=/home/jtron/mySageMaker/GenAI/A2A/a2a-samples/samples/python/agents/jtron_km/.env
-ExecStart=/home/jtron/.local/bin/uv run python -m app --host 0.0.0.0 --port 9001 --public-url http://192.168.3.56:9001/
+ExecStart=/home/jtron/.local/bin/uv run python -m app --host 127.0.0.1 --port 9002 --public-url http://127.0.0.1:9002/
 Restart=on-failure
 RestartSec=5
 

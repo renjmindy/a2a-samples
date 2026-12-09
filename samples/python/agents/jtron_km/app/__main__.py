@@ -1,4 +1,9 @@
-"""Launch the Jtron KM A2A remote agent on 0.0.0.0:9001 by default."""
+"""Launch the Jtron KM A2A remote agent on 127.0.0.1:9002 by default.
+
+Default is localhost-only because the KM agent is called from the mesop UI
+on the same box. To expose externally, pass --host 0.0.0.0 and open the
+chosen port in the firewall.
+"""
 
 from __future__ import annotations
 
@@ -42,12 +47,12 @@ def _load_backend_config() -> BackendConfig:
 
 
 @click.command()
-@click.option("--host", default="0.0.0.0", help="Interface to bind")
-@click.option("--port", default=9001, help="TCP port")
+@click.option("--host", default="127.0.0.1", help="Interface to bind")
+@click.option("--port", default=9002, help="TCP port")
 @click.option(
     "--public-url",
     default=None,
-    help="URL advertised in the agent card (e.g. http://192.168.3.56:9001/)",
+    help="URL advertised in the agent card (e.g. http://127.0.0.1:9002/)",
 )
 def main(host: str, port: int, public_url: str | None) -> None:
     try:
