@@ -1,20 +1,11 @@
-# Jtron KM A2A Agent
+# JAAP KM A2A Agent
 
-A2A remote agent that fronts the **Jtron Maintenance RAG** backend
+A2A remote agent that fronts the **JAAP Maintenance RAG** backend
 (`backend/app/messages/routes.py` → DGX Spark RAG at `192.168.3.53`).
 
-```
-┌─ client agent (CLI or mesop UI) ─┐
-│                                  │   A2A JSON-RPC / streaming
-│  →  host agent (ADK, :9001) ─────┼──→ Jtron KM agent (:9002, localhost)
-│                                  │        │
-└──────────────────────────────────┘        │  POST /sessions/{id}/messages (SSE)
-                                            ▼
-                                 Jtron RAG backend (:9000)
-                                            │
-                                            ▼
-                                   DGX Spark vLLM (:8000)
-```
+![JAAP deployment](../../../../demo/a2a_jaap_arch.png)
+
+(Regenerate with `python3 demo/draw_jaap_arch.py` from the repo root.)
 
 Port choices are driven by the LAN router allow-list (9000, 9001 are open;
 the KM agent sits on :9002 bound to 127.0.0.1 only, which mesop reaches

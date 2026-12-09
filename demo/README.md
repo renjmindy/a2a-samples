@@ -4,9 +4,32 @@ This demo application showcases agents talking to other agents over A2A.
 
 ![image](./a2a_demo_arch.png)
 
-Current setup used in this fork (Host Agent running on an OpenAI-compatible model via LiteLLM, with the LangGraph currency agent as a remote agent):
+### JAAP deployment (this fork)
 
-![current design](./a2a_demo_arch_current.png)
+The demo runs next to the JAAP Maintenance RAG app on the JAAP server (192.168.3.56). Production users keep using the existing app on `:9000`. This UI runs on `:9001` for A2A R&D: the Host Agent forwards maintenance questions over A2A to the [JAAP KM agent](/samples/python/agents/jtron_km/README.md) on `127.0.0.1:9002`. That agent queries the same backend and DGX Spark knowledge base. The Host Agent's LLM is the local vLLM (Qwen3-VL) on the DGX, reached through LiteLLM. No Google API is used.
+
+![JAAP deployment](./a2a_jaap_arch.png)
+
+Regenerate the diagram with `python3 demo/draw_jaap_arch.py`.
+
+Fork-specific UI settings in `demo/ui/.env`:
+
+| Variable | Purpose |
+|---|---|
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Host Agent LLM via LiteLLM (DGX vLLM). When set, the Google API key dialog is skipped. |
+| `A2A_UI_PORT` | UI port (`9001`, on the LAN router allow-list). |
+| `A2A_REMOTE_AGENTS` | Comma-separated agent URLs registered automatically at startup (`http://127.0.0.1:9002`). |
+| `JTRON_BACKEND_URL` | Backend used for sign-in (default `https://127.0.0.1:9000`). Users sign in with their existing accounts. |
+| `JTRON_AUTH_DISABLED` | `1` turns off the sign-in gate. Development only. |
+| `A2A_UI_PUBLIC_URL` | Base URL for the Sign-out link (default `http://192.168.3.56:<A2A_UI_PORT>`). |
+
+To run the UI as a service, use `bash demo/ui/scripts/install-systemd.sh` (installs `a2a-host-ui.service`).
+
+### Earlier test setup
+
+The original test of this fork used the LangGraph currency agent as the remote agent:
+
+![earlier test setup](./a2a_demo_arch_current.png)
 
 - The frontend is a [mesop](https://github.com/mesop-dev/mesop) web application that renders conversations as content between the end user and the "Host Agent". This app can render text content, thought bubbles, web forms (requests for input from agents), and images. More content types coming soon
 
