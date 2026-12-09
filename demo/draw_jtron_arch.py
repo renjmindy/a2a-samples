@@ -108,8 +108,8 @@ ax.text(5.92, 1.08, 'A2A Host UI · :9001 · systemd a2a-host-ui',
 box(4.05, 4.45, 3.75, 1.1,
     'Sign-in gate  /login\n(checks backend /auth/me)', GREY, size=9.8)
 box(4.05, 3.05, 1.75, 1.05, 'Front-end\n(mesop)', GREY, size=10.5)
-box(6.05, 2.75, 1.75, 1.35, 'Host Agent\nGoogle ADK\n+ LiteLLM',
-    BLUE, bold=True, size=10.5)
+box(6.05, 2.75, 1.75, 1.35, 'Host Agent\nADK (open-source,\nruns locally)\n+ LiteLLM',
+    BLUE, bold=True, size=8.5)
 box(4.05, 1.45, 3.75, 0.95, 'Remote Agent (A2A Client)\nauto-registers 127.0.0.1:9002',
     BLUE, size=9.8)
 arrow((4.92, 4.42), (4.92, 4.13))
@@ -174,6 +174,11 @@ ax.text(0.3, 0.05,
         'Both paths share the same backend, PostgreSQL and DGX knowledge base.  '
         ':9001 conversations are saved under a2a-km-agent@jtron.ai until per-user '
         'attribution (Phase 2).',
+        ha='left', va='center', fontsize=9.5, color='#444444')
+
+ax.text(0.3, -0.22,
+        'No Google API is used: ADK is an open-source library running on the jtron server, '
+        'and the host agent\'s LLM is the local vLLM on the DGX (no GOOGLE_API_KEY set).',
         ha='left', va='center', fontsize=9.5, color='#444444')
 
 out = Path(__file__).with_name('a2a_jtron_arch.png')
