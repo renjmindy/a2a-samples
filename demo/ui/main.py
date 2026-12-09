@@ -3,11 +3,12 @@ run:
   uv main.py
 """
 
+import html
 import os
 import time
 import httpx
 from contextlib import asynccontextmanager
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote
 
 import mesop as me
 
@@ -16,7 +17,7 @@ from components.page_scaffold import page_scaffold
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.middleware.wsgi import WSGIMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pages.agent_list import agent_list_page
 from pages.conversation import conversation_page
 from pages.event_list import event_list_page
@@ -201,61 +202,120 @@ if __name__ == '__main__':
     host_agent_service.server_url = f'http://{host}:{port}'
 
     # --- Jtron backend auth gate -------------------------------------------
-    # Gate every HTTP request on the backend's jtron_session cookie. Backend
-    # is reached locally over https with a self-signed cert; login is at the
-    # LAN URL the browser already uses. Set JTRON_AUTH_DISABLED=1 to skip.
+    # Browsers bind cookies to scheme+port, so the backend's :9000 cookie is
+    # never sent here. Instead this UI has its own /login form: credentials
+    # are checked server-side against the backend's /auth/login (same user
+    # DB), and the returned session token is stored in a cookie on this
+    # origin. Set JTRON_AUTH_DISABLED=1 to skip (dev only).
     _BACKEND_URL = os.getenv('JTRON_BACKEND_URL', 'https://127.0.0.1:9000')
-    _BACKEND_LOGIN_URL = os.getenv(
-        'JTRON_BACKEND_LOGIN_URL', 'https://192.168.3.56:9000/login'
-    )
     _AUTH_DISABLED = os.getenv('JTRON_AUTH_DISABLED', '').lower() in {
         '1', 'true', 'yes'
     }
+    _COOKIE = 'a2a_session'
+    _PUBLIC_PATHS = {'/login', '/logout'}
     _auth_cache: dict[str, tuple[float, str]] = {}
     _AUTH_TTL = 60.0
 
-    async def _validate_cookie(cookie: str) -> str | None:
+    def _safe_next(target: str | None) -> str:
+        # Only same-origin relative paths; blocks open redirects.
+        if target and target.startswith('/') and not target.startswith('//'):
+            return target
+        return '/'
+
+    def _login_page(next_path: str, error: str = '') -> HTMLResponse:
+        err = f'<p class="err">{html.escape(error)}</p>' if error else ''
+        body = f"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · A2A Host</title>
+<style>
+body{{margin:0;min-height:100vh;display:grid;place-items:center;
+background:#0d1117;color:#e6edf3;font:14px system-ui,sans-serif}}
+form{{width:min(360px,90vw);background:#161b22;border:1px solid #30363d;
+border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px}}
+h1{{font-size:18px;margin:0}} .sub{{color:#8b949e;font-size:12px;margin:0}}
+label{{font-size:12px;color:#c9d1d9}}
+input{{width:100%;box-sizing:border-box;background:#0d1117;color:#e6edf3;
+border:1px solid #30363d;border-radius:6px;padding:8px 10px;font-size:14px}}
+button{{background:#e6edf3;color:#0d1117;border:0;border-radius:6px;
+padding:9px;font-weight:600;cursor:pointer}}
+.err{{color:#f85149;font-size:12px;margin:0}}
+</style></head><body>
+<form method="post" action="/login">
+<h1>A2A Host Agent</h1>
+<p class="sub">Sign in with your Jtron account</p>
+<input type="hidden" name="next" value="{html.escape(next_path)}">
+<label>Email<input type="email" name="email" autocomplete="email" required></label>
+<label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+{err}<button type="submit">Sign in</button>
+</form></body></html>"""
+        return HTMLResponse(body, status_code=401 if error else 200)
+
+    async def _validate_token(token: str) -> str | None:
         now = time.time()
-        hit = _auth_cache.get(cookie)
+        hit = _auth_cache.get(token)
         if hit and hit[0] > now:
             return hit[1]
         try:
             async with httpx.AsyncClient(verify=False, timeout=5.0) as client:
                 r = await client.get(
                     f'{_BACKEND_URL}/auth/me',
-                    cookies={'jtron_session': cookie},
+                    cookies={'jtron_session': token},
                 )
             if r.status_code != 200:
                 return None
             email = r.json().get('email')
-            _auth_cache[cookie] = (now + _AUTH_TTL, email)
+            _auth_cache[token] = (now + _AUTH_TTL, email)
             return email
         except Exception:
             return None
 
+    @app.get('/login')
+    async def login_form(next: str = '/'):
+        return _login_page(_safe_next(next))
+
+    @app.post('/login')
+    async def login_submit(request: Request):
+        form = parse_qs((await request.body()).decode())
+        email = (form.get('email') or [''])[0].strip()
+        password = (form.get('password') or [''])[0]
+        next_path = _safe_next((form.get('next') or ['/'])[0])
+        try:
+            async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
+                r = await client.post(
+                    f'{_BACKEND_URL}/auth/login',
+                    json={'email': email, 'password': password},
+                )
+        except Exception:
+            return _login_page(next_path, 'Login service unreachable.')
+        token = r.cookies.get('jtron_session')
+        if r.status_code != 200 or not token:
+            return _login_page(next_path, 'Invalid email or password.')
+        resp = RedirectResponse(next_path, status_code=303)
+        resp.set_cookie(
+            _COOKIE, token, httponly=True, samesite='lax', path='/',
+            max_age=60 * 60 * 24 * 14,
+        )
+        return resp
+
+    @app.get('/logout')
+    async def logout():
+        resp = RedirectResponse('/login', status_code=303)
+        resp.delete_cookie(_COOKIE, path='/')
+        return resp
+
     @app.middleware('http')
     async def require_backend_auth(request: Request, call_next):
-        if _AUTH_DISABLED:
+        if _AUTH_DISABLED or request.url.path in _PUBLIC_PATHS:
             return await call_next(request)
-        cookie = request.cookies.get('jtron_session')
-        next_url = quote(str(request.url), safe='')
-        login_redirect = f'{_BACKEND_LOGIN_URL}?next={next_url}'
-        if not cookie:
-            print(
-                f'[authgate] NO_COOKIE path={request.url.path} '
-                f'all_cookies={list(request.cookies.keys())}',
-                flush=True,
-            )
-            return RedirectResponse(login_redirect, status_code=302)
-        email = await _validate_cookie(cookie)
+        token = request.cookies.get(_COOKIE)
+        email = await _validate_token(token) if token else None
         if email is None:
-            print(
-                f'[authgate] COOKIE_REJECTED path={request.url.path} '
-                f'cookie_prefix={cookie[:12]}...',
-                flush=True,
+            target = request.url.path
+            if request.url.query:
+                target += '?' + request.url.query
+            return RedirectResponse(
+                f'/login?next={quote(target, safe="")}', status_code=302
             )
-            return RedirectResponse(login_redirect, status_code=302)
-        print(f'[authgate] OK path={request.url.path} email={email}', flush=True)
         request.state.user_email = email
         return await call_next(request)
     # -----------------------------------------------------------------------
