@@ -241,10 +241,21 @@ if __name__ == '__main__':
         next_url = quote(str(request.url), safe='')
         login_redirect = f'{_BACKEND_LOGIN_URL}?next={next_url}'
         if not cookie:
+            print(
+                f'[authgate] NO_COOKIE path={request.url.path} '
+                f'all_cookies={list(request.cookies.keys())}',
+                flush=True,
+            )
             return RedirectResponse(login_redirect, status_code=302)
         email = await _validate_cookie(cookie)
         if email is None:
+            print(
+                f'[authgate] COOKIE_REJECTED path={request.url.path} '
+                f'cookie_prefix={cookie[:12]}...',
+                flush=True,
+            )
             return RedirectResponse(login_redirect, status_code=302)
+        print(f'[authgate] OK path={request.url.path} email={email}', flush=True)
         request.state.user_email = email
         return await call_next(request)
     # -----------------------------------------------------------------------
