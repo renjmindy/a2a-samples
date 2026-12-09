@@ -1,3 +1,5 @@
+import os
+
 import mesop as me
 
 from state.state import AppState
@@ -16,6 +18,18 @@ page_json = [
     {'display': 'Task List', 'icon': 'task', 'route': '/task_list'},
     {'display': 'Settings', 'icon': 'settings', 'route': '/settings'},
 ]
+
+
+def on_logout_click(e: me.ClickEvent):  # pylint: disable=unused-argument
+    # me.navigate only does a full page load (reaching the FastAPI /logout
+    # route) for absolute http(s) URLs; relative paths stay in mesop's router.
+    # Read env here, not at import: main.py imports components before
+    # load_dotenv() runs.
+    base = os.getenv(
+        'A2A_UI_PUBLIC_URL',
+        f"http://192.168.3.56:{os.getenv('A2A_UI_PORT', '12000')}",
+    )
+    me.navigate(base.rstrip('/') + '/logout')
 
 
 def on_sidenav_menu_click(e: me.ClickEvent):  # pylint: disable=unused-argument
@@ -91,6 +105,7 @@ def sidenav(current_page: str):
                     'Theme',
                     not app_state.sidenav_open,
                 )
+                logout_item(not app_state.sidenav_open)
                 # menu_item(10, "settings", "Settings", not app_state.sidenav_open)
 
 
@@ -198,6 +213,26 @@ def theme_toggle_icon(key: int, icon: str, text: str, min: bool = True):
                     if me.theme_brightness() == 'dark'
                     else 'Dark mode'
                 )
+
+
+def logout_item(minimized: bool = True):
+    """Sign-out button; clears the a2a_session cookie via /logout."""
+    if minimized:
+        with me.content_button(key='logout', on_click=on_logout_click, type='icon'):
+            with me.tooltip(message='Sign out'):
+                me.icon('logout')
+    else:
+        with me.content_button(key='logout', on_click=on_logout_click):
+            with me.box(
+                style=me.Style(
+                    display='flex',
+                    flex_direction='row',
+                    gap=5,
+                    align_items='center',
+                ),
+            ):
+                me.icon('logout')
+                me.text('Sign out')
 
 
 MENU_BOTTOM = me.Style(
