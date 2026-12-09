@@ -3,6 +3,7 @@ run:
   uv main.py
 """
 
+import asyncio
 import html
 import os
 import time
@@ -172,6 +173,33 @@ httpx_client_wrapper = HTTPXClientWrapper()
 agent_server = None
 
 
+async def _auto_register_agents(manager) -> None:
+    """Register every URL in A2A_REMOTE_AGENTS (comma-separated).
+
+    Retries for ~5 minutes so the UI can start before the remote agents do.
+    register_agent() does a blocking HTTP fetch, so it runs in a thread.
+    """
+    urls = [
+        u.strip().rstrip('/')
+        for u in os.getenv('A2A_REMOTE_AGENTS', '').split(',')
+        if u.strip()
+    ]
+    for url in urls:
+        for attempt in range(60):
+            if any((a.url or '').rstrip('/') == url for a in manager.agents):
+                break
+            try:
+                await asyncio.to_thread(manager.register_agent, url)
+                print(f'[autoreg] registered {url}', flush=True)
+                break
+            except Exception as e:  # noqa: BLE001
+                if attempt == 0:
+                    print(f'[autoreg] {url} not ready ({e}); retrying', flush=True)
+                await asyncio.sleep(5)
+        else:
+            print(f'[autoreg] gave up on {url}', flush=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     httpx_client_wrapper.start()
@@ -186,7 +214,9 @@ async def lifespan(app: FastAPI):
         ),
     )
     app.setup()
+    autoreg = asyncio.create_task(_auto_register_agents(agent_server.manager))
     yield
+    autoreg.cancel()
     await httpx_client_wrapper.stop()
 
 if __name__ == '__main__':
