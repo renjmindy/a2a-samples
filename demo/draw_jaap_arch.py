@@ -1,7 +1,7 @@
 """Draw the JAAP deployment diagram: production (:9000) vs A2A R&D (:9001).
 
 Same visual language as a2a_demo_arch_current.png.
-Run:  python3 demo/draw_jtron_arch.py   ->  demo/a2a_jtron_arch.png
+Run:  python3 demo/draw_jaap_arch.py   ->  demo/a2a_jaap_arch.png
 """
 
 from pathlib import Path
@@ -87,7 +87,7 @@ ax.text(0.75, 4.75, 'Engineer\n192.168.2.x', ha='center', va='top',
 box(1.65, 5.0, 1.4, 1.0, 'Web\nBrowser', GREY, size=11)
 arrow((1.25, 5.5), (1.62, 5.5))
 
-# --- jtron server --------------------------------------------------------
+# --- JAAP server ---------------------------------------------------------
 group(3.5, 0.55, 9.3, 9.0, '', label_y=None)
 ax.text(8.15, 9.22, 'JAAP server · 192.168.3.56 (jtron-nuc-13-pro)',
         ha='center', va='center', fontsize=11.5, fontweight='bold')
@@ -181,6 +181,6 @@ ax.text(0.3, -0.22,
         'and the host agent\'s LLM is the local vLLM on the DGX (no GOOGLE_API_KEY set).',
         ha='left', va='center', fontsize=9.5, color='#444444')
 
-out = Path(__file__).with_name('a2a_jtron_arch.png')
+out = Path(__file__).with_name('a2a_jaap_arch.png')
 fig.savefig(out, dpi=110, bbox_inches='tight', facecolor='white')
 print(out)
