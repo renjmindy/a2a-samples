@@ -43,13 +43,19 @@ def on_load(e: me.LoadEvent):  # pylint: disable=unused-argument
         os.getenv('GOOGLE_GENAI_USE_VERTEXAI', '').upper() == 'TRUE'
     )
     api_key = os.getenv('GOOGLE_API_KEY', '')
+    # OpenAI-compatible path: the host agent uses LiteLLM (see samples/python/
+    # hosts/multiagent/host_agent.py). When OPENAI_API_KEY is set we don't need
+    # a Google key, so skip the dialog.
+    uses_openai_compatible = bool(os.getenv('OPENAI_API_KEY', ''))
 
     if uses_vertex_ai:
         state.uses_vertex_ai = True
     elif api_key:
         state.api_key = api_key
+    elif uses_openai_compatible:
+        pass
     else:
-        # Show the API key dialog if both are not set
+        # Show the API key dialog if none of the above is set
         state.api_key_dialog_open = True
 
 
