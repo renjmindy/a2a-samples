@@ -1,4 +1,4 @@
-"""Draw the Jtron deployment diagram: production (:9000) vs A2A R&D (:9001).
+"""Draw the JAAP deployment diagram: production (:9000) vs A2A R&D (:9001).
 
 Same visual language as a2a_demo_arch_current.png.
 Run:  python3 demo/draw_jtron_arch.py   ->  demo/a2a_jtron_arch.png
@@ -76,7 +76,7 @@ def elbow(points, color, label=None, lx=None, ly=None):
 
 
 # Title
-ax.text(9, 10.05, 'Jtron Maintenance — Production (:9000) and A2A R&D (:9001)',
+ax.text(9, 10.05, 'JAAP Maintenance — Production (:9000) and A2A R&D (:9001)',
         ha='center', va='center', fontsize=17, fontweight='bold')
 
 # User + browser
@@ -89,12 +89,12 @@ arrow((1.25, 5.5), (1.62, 5.5))
 
 # --- jtron server --------------------------------------------------------
 group(3.5, 0.55, 9.3, 9.0, '', label_y=None)
-ax.text(8.15, 9.22, 'jtron server · 192.168.3.56 (jtron-nuc-13-pro)',
+ax.text(8.15, 9.22, 'JAAP server · 192.168.3.56 (jtron-nuc-13-pro)',
         ha='center', va='center', fontsize=11.5, fontweight='bold')
 
 # Production lane
 box(8.6, 7.0, 3.6, 1.55,
-    'Jtron Maintenance RAG backend\nFastAPI + React SPA\n:9000  HTTPS · docker',
+    'JAAP Maintenance RAG backend\nFastAPI + React SPA\n:9000  HTTPS · docker',
     BLUE, bold=True, size=10.5)
 box(8.85, 5.05, 3.1, 1.15,
     'PostgreSQL 16\nusers · sessions\nmessages · citations',
@@ -121,7 +121,7 @@ group(8.45, 1.1, 4.05, 2.6, '')
 ax.text(10.47, 1.32, 'loopback only · systemd jtron-km-a2a',
         ha='center', va='center', fontsize=10)
 box(8.65, 1.7, 0.95, 1.8, 'A2A\nServer', YELLOW, size=10)
-box(9.8, 1.7, 2.5, 1.8, 'Jtron KM Agent\n:9002\n(127.0.0.1)',
+box(9.8, 1.7, 2.5, 1.8, 'JAAP KM Agent\n:9002\n(127.0.0.1)',
     GREEN, bold=True, size=11)
 arrow((7.83, 1.92), (8.62, 1.92), color=A2A, both=True)
 ax.text(8.5, 3.92, '⇄ A2A  (JSON-RPC, streaming)', ha='left', va='center',
@@ -177,7 +177,7 @@ ax.text(0.3, 0.05,
         ha='left', va='center', fontsize=9.5, color='#444444')
 
 ax.text(0.3, -0.22,
-        'No Google API is used: ADK is an open-source library running on the jtron server, '
+        'No Google API is used: ADK is an open-source library running on the JAAP server, '
         'and the host agent\'s LLM is the local vLLM on the DGX (no GOOGLE_API_KEY set).',
         ha='left', va='center', fontsize=9.5, color='#444444')
 
