@@ -57,14 +57,24 @@ class JtronBackendClient:
         self._logged_in = True
         logger.info("logged into jtron backend as %s", self._cfg.email)
 
-    async def create_session(self, title: str = "A2A conversation") -> str:
+    @staticmethod
+    def _act_as(act_as: str | None) -> dict[str, str]:
+        # The backend accepts this only from allow-listed service accounts
+        # (ACT_AS_SERVICE_ACCOUNTS) and then saves the chat under that user.
+        return {"X-Act-As-User": act_as} if act_as else {}
+
+    async def create_session(
+        self, title: str = "A2A conversation", act_as: str | None = None
+    ) -> str:
         await self.ensure_logged_in()
-        resp = await self._client.post("/sessions", json={"title": title[:200]})
+        resp = await self._client.post(
+            "/sessions", json={"title": title[:200]}, headers=self._act_as(act_as)
+        )
         resp.raise_for_status()
         return resp.json()["id"]
 
     async def stream_message(
-        self, session_id: str, content: str
+        self, session_id: str, content: str, act_as: str | None = None
     ) -> AsyncIterator[tuple[str, object]]:
         """POST /sessions/{id}/messages and yield parsed SSE events.
 
@@ -75,7 +85,7 @@ class JtronBackendClient:
             "POST",
             f"/sessions/{session_id}/messages",
             json={"content": content},
-            headers={"Accept": "text/event-stream"},
+            headers={"Accept": "text/event-stream", **self._act_as(act_as)},
         ) as resp:
             resp.raise_for_status()
             event = "message"

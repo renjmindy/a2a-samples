@@ -20,37 +20,46 @@ class JtronKmAgent:
 
     def __init__(self, cfg: BackendConfig):
         self._client = JtronBackendClient(cfg)
-        self._session_by_context: dict[str, str] = {}
+        # Keyed by (user, context): the backend session belongs to that user.
+        self._session_by_context: dict[tuple[str | None, str], str] = {}
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def _get_or_create_session(self, context_id: str, first_query: str) -> str:
-        session_id = self._session_by_context.get(context_id)
+    async def _get_or_create_session(
+        self, context_id: str, first_query: str, user_email: str | None
+    ) -> str:
+        key = (user_email, context_id)
+        session_id = self._session_by_context.get(key)
         if session_id is not None:
             return session_id
         title = first_query.strip().splitlines()[0][:80] or "A2A conversation"
-        session_id = await self._client.create_session(title=title)
-        self._session_by_context[context_id] = session_id
-        logger.info("mapped A2A context %s -> jtron session %s", context_id, session_id)
+        session_id = await self._client.create_session(title=title, act_as=user_email)
+        self._session_by_context[key] = session_id
+        logger.info(
+            "mapped A2A context %s -> jtron session %s (user: %s)",
+            context_id, session_id, user_email or "service account",
+        )
         return session_id
 
     async def stream(
-        self, query: str, context_id: str
+        self, query: str, context_id: str, user_email: str | None = None
     ) -> AsyncIterable[dict[str, Any]]:
         """Yield progress dicts shaped for the A2A executor.
 
         Each dict: {is_task_complete, require_user_input, content, citations?}.
         content is the cumulative answer text; citations is the final list.
         """
-        session_id = await self._get_or_create_session(context_id, query)
+        session_id = await self._get_or_create_session(context_id, query, user_email)
 
         collected_text: list[str] = []
         citations: list[dict] = []
         saw_error: str | None = None
 
         try:
-            async for event, payload in self._client.stream_message(session_id, query):
+            async for event, payload in self._client.stream_message(
+                session_id, query, act_as=user_email
+            ):
                 if event == "token":
                     collected_text.append(str(payload))
                     yield {

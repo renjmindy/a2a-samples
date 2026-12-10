@@ -6,7 +6,6 @@ run:
 import asyncio
 import html
 import os
-import time
 import httpx
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qs, quote
@@ -25,6 +24,7 @@ from pages.event_list import event_list_page
 from pages.home import home_page_content
 from pages.settings import settings_page_content
 from pages.task_list import task_list_page
+from service import jtron_auth
 from service.server.server import ConversationServer
 from state import host_agent_service
 from state.state import AppState
@@ -241,11 +241,9 @@ if __name__ == '__main__':
     _AUTH_DISABLED = os.getenv('JTRON_AUTH_DISABLED', '').lower() in {
         '1', 'true', 'yes'
     }
-    _COOKIE = 'a2a_session'
+    _COOKIE = jtron_auth.COOKIE
     _PUBLIC_PATHS = {'/login', '/logout'}
     _LOOPBACK = {'127.0.0.1', '::1'}
-    _auth_cache: dict[str, tuple[float, str]] = {}
-    _AUTH_TTL = 60.0
 
     def _safe_next(target: str | None) -> str:
         # Only same-origin relative paths; blocks open redirects.
@@ -280,25 +278,6 @@ padding:9px;font-weight:600;cursor:pointer}}
 {err}<button type="submit">Sign in</button>
 </form></body></html>"""
         return HTMLResponse(body, status_code=401 if error else 200)
-
-    async def _validate_token(token: str) -> str | None:
-        now = time.time()
-        hit = _auth_cache.get(token)
-        if hit and hit[0] > now:
-            return hit[1]
-        try:
-            async with httpx.AsyncClient(verify=False, timeout=5.0) as client:
-                r = await client.get(
-                    f'{_BACKEND_URL}/auth/me',
-                    cookies={'jtron_session': token},
-                )
-            if r.status_code != 200:
-                return None
-            email = r.json().get('email')
-            _auth_cache[token] = (now + _AUTH_TTL, email)
-            return email
-        except Exception:
-            return None
 
     @app.get('/login')
     async def login_form(next: str = '/'):
@@ -344,7 +323,7 @@ padding:9px;font-weight:600;cursor:pointer}}
         if request.client and request.client.host in _LOOPBACK:
             return await call_next(request)
         token = request.cookies.get(_COOKIE)
-        email = await _validate_token(token) if token else None
+        email = await jtron_auth.email_for_token(token) if token else None
         if email is None:
             target = request.url.path
             if request.url.query:

@@ -173,6 +173,8 @@ class ADKHostManager(ApplicationManager):
             'task_id': task_id,
             'context_id': context_id,
             'message_id': message.messageId,
+            # Signed-in user, forwarded to remote agents for attribution.
+            'user_email': (message.metadata or {}).get('user_email'),
         }
         # Need to upsert session state now, only way is to append an event.
         await self._session_service.append_event(

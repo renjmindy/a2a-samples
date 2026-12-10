@@ -2,6 +2,9 @@ import mesop as me
 
 import uuid
 
+from flask import request as flask_request
+
+from service import jtron_auth
 from state.state import AppState, SettingsState, StateMessage
 from state.host_agent_service import (
     SendMessage,
@@ -36,9 +39,22 @@ def on_blur(e: me.InputBlurEvent):
     state.message_content = e.value
 
 
+def _signed_in_token() -> str | None:
+    # Mesop runs event handlers inside the Flask request for the UI call,
+    # so the browser's sign-in cookie is readable here.
+    try:
+        return flask_request.cookies.get(jtron_auth.COOKIE)
+    except RuntimeError:  # no request context
+        return None
+
+
 async def send_message(message: str, message_id: str = ''):
+    token = _signed_in_token()  # read before any await
     state = me.state(PageState)
     app_state = me.state(AppState)
+    user_email = await jtron_auth.email_for_token(token) if token else None
+    if not user_email:
+        print('[attribution] no signed-in user; chat saved under service account')
     c = next(
         (
             x
@@ -54,6 +70,7 @@ async def send_message(message: str, message_id: str = ''):
         contextId=state.conversation_id,
         role=Role.user,
         parts=[Part(root=TextPart(text=message))],
+        metadata={'user_email': user_email} if user_email else None,
     )
     # Add message to state until refresh replaces it.
     state_message = convert_message_to_state(request)

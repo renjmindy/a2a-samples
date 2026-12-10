@@ -35,9 +35,13 @@ class JtronKmAgentExecutor(AgentExecutor):
             await event_queue.enqueue_event(task)
 
         updater = TaskUpdater(event_queue, task.id, task.contextId)
+        # Set by the host agent from the signed-in UI user. Absent (e.g. the
+        # CLI test client) -> the chat is saved under the service account.
+        metadata = (context.message.metadata if context.message else None) or {}
+        user_email = metadata.get("user_email") or None
 
         try:
-            async for item in self.agent.stream(query, task.contextId):
+            async for item in self.agent.stream(query, task.contextId, user_email):
                 is_complete = item["is_task_complete"]
                 need_input = item["require_user_input"]
                 content = item["content"]

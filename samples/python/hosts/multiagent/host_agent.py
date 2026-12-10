@@ -182,6 +182,7 @@ Current agent: {current_agent['active_agent']}
         task: Task
         if not messageId:
             messageId = str(uuid.uuid4())
+        user_email = state.get('user_email')
         request: MessageSendParams = MessageSendParams(
             id=str(uuid.uuid4()),
             message=Message(
@@ -190,6 +191,8 @@ Current agent: {current_agent['active_agent']}
                 messageId=messageId,
                 contextId=contextId,
                 taskId=taskId,
+                # Lets the remote agent attribute work to the signed-in user.
+                metadata={'user_email': user_email} if user_email else None,
             ),
             configuration=MessageSendConfiguration(
                 acceptedOutputModes=['text', 'text/plain', 'image/png'],

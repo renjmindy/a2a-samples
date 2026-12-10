@@ -94,6 +94,12 @@ class ConversationServer:
     async def _send_message(self, request: Request):
         message_data = await request.json()
         message = Message(**message_data['params'])
+        # A LAN caller is authenticated by the gate in main.py, which sets
+        # request.state.user_email; never trust a client-supplied identity.
+        # Loopback calls (the UI's own server-side code) keep what it set.
+        gate_email = getattr(request.state, 'user_email', None)
+        if gate_email:
+            message.metadata = {**(message.metadata or {}), 'user_email': gate_email}
         message = self.manager.sanitize_message(message)
         loop = asyncio.get_event_loop()
         if isinstance(self.manager, ADKHostManager):
