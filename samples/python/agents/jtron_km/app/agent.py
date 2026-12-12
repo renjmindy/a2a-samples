@@ -6,13 +6,21 @@ conversation lands as one browsable thread in the backend's Postgres.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
+import time
 from collections.abc import AsyncIterable
 from typing import Any
 
 from app.backend_client import BackendConfig, JtronBackendClient
+from app.report import format_reply
 
 logger = logging.getLogger(__name__)
+
+# How long to hold the reply for the LLM Judge's scores (the backend gives up
+# after ~150 s). JTRON_JUDGE_WAIT=0 returns the answer without scores.
+_JUDGE_POLL_S = 5.0
 
 
 class JtronKmAgent:
@@ -55,6 +63,7 @@ class JtronKmAgent:
         collected_text: list[str] = []
         citations: list[dict] = []
         saw_error: str | None = None
+        message_id: str | None = None
 
         try:
             async for event, payload in self._client.stream_message(
@@ -74,6 +83,8 @@ class JtronKmAgent:
                     saw_error = str(payload)
                     break
                 elif event == "done":
+                    # The backend's `done` carries the saved answer's message id.
+                    message_id = str(payload).strip() or None
                     break
         except Exception as exc:  # noqa: BLE001
             saw_error = f"backend call failed: {exc}"
@@ -92,9 +103,33 @@ class JtronKmAgent:
         if saw_error:
             final_text += f"\n\n[warning] {saw_error}"
 
+        scores = None
+        if message_id and not saw_error:
+            scores = await self._wait_for_scores(session_id, message_id, user_email)
+
         yield {
             "is_task_complete": True,
             "require_user_input": False,
-            "content": final_text or "(no response)",
-            "citations": citations,
+            "content": format_reply(final_text or "(no response)", citations, scores),
         }
+
+    async def _wait_for_scores(
+        self, session_id: str, message_id: str, user_email: str | None
+    ) -> dict | None:
+        wait = float(os.getenv("JTRON_JUDGE_WAIT", "160"))
+        if wait <= 0:
+            return None
+        deadline = time.monotonic() + wait
+        scores: dict | None = None
+        while True:
+            try:
+                scores = await self._client.judge_scores(
+                    session_id, message_id, act_as=user_email
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("could not read judge scores for %s", message_id)
+            if scores is None or scores.get("state") != "waiting":
+                return scores
+            if time.monotonic() >= deadline:
+                return scores  # still "waiting"; reply says to check :9000
+            await asyncio.sleep(_JUDGE_POLL_S)

@@ -222,6 +222,11 @@ Current agent: {current_agent['active_agent']}
         elif task.status.state == TaskState.failed:
             # Raise error for failure
             raise ValueError(f'Agent {agent_name} task {task.id} failed')
+        elif task.status.state == TaskState.completed:
+            # Show the remote agent's answer as-is instead of having the host
+            # LLM rewrite it: keeps its References and Judge scores, and saves
+            # one LLM call.
+            tool_context.actions.skip_summarization = True
         response = []
         if task.status.message:
             # Assume the information is in the task message.

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-import json
+import asyncio
 import logging
+from collections.abc import AsyncIterable, AsyncIterator
+from typing import Any
 
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
@@ -21,6 +23,34 @@ from a2a.utils.errors import ServerError
 from app.agent import JtronKmAgent
 
 logger = logging.getLogger(__name__)
+
+# The host agent reads our event stream with a 30 s timeout, and the DGX answer
+# plus the Judge's scoring can each take longer than that without producing an
+# event. Send a bare "working" status whenever we have been silent this long.
+_HEARTBEAT_S = 15.0
+
+
+async def _with_heartbeat(
+    items: AsyncIterable[dict[str, Any]], every: float
+) -> AsyncIterator[dict[str, Any] | None]:
+    """Yield items from `items`, or None after each `every` seconds of silence."""
+    it = items.__aiter__()
+    nxt = asyncio.ensure_future(it.__anext__())
+    try:
+        while True:
+            done, _ = await asyncio.wait({nxt}, timeout=every)
+            if not done:
+                yield None
+                continue
+            try:
+                item = nxt.result()
+            except StopAsyncIteration:
+                return
+            yield item
+            nxt = asyncio.ensure_future(it.__anext__())
+    finally:
+        if not nxt.done():
+            nxt.cancel()
 
 
 class JtronKmAgentExecutor(AgentExecutor):
@@ -41,11 +71,15 @@ class JtronKmAgentExecutor(AgentExecutor):
         user_email = metadata.get("user_email") or None
 
         try:
-            async for item in self.agent.stream(query, task.contextId, user_email):
+            async for item in _with_heartbeat(
+                self.agent.stream(query, task.contextId, user_email), _HEARTBEAT_S
+            ):
+                if item is None:
+                    await updater.update_status(TaskState.working)
+                    continue
                 is_complete = item["is_task_complete"]
                 need_input = item["require_user_input"]
                 content = item["content"]
-                citations = item.get("citations") or []
 
                 if not is_complete and not need_input:
                     await updater.update_status(
@@ -60,17 +94,11 @@ class JtronKmAgentExecutor(AgentExecutor):
                     )
                     break
                 else:
-                    parts = [Part(root=TextPart(text=content))]
-                    if citations:
-                        parts.append(
-                            Part(
-                                root=TextPart(
-                                    text="\n\n---\nSources:\n"
-                                    + json.dumps(citations, ensure_ascii=False, indent=2)
-                                )
-                            )
-                        )
-                    await updater.add_artifact(parts, name="jtron_km_answer")
+                    # content is the full Markdown reply: answer, References,
+                    # and the LLM Judge's scores (see app/report.py).
+                    await updater.add_artifact(
+                        [Part(root=TextPart(text=content))], name="jtron_km_answer"
+                    )
                     await updater.complete()
                     break
         except Exception as exc:  # noqa: BLE001

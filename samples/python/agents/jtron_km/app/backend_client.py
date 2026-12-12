@@ -73,6 +73,20 @@ class JtronBackendClient:
         resp.raise_for_status()
         return resp.json()["id"]
 
+    async def judge_scores(
+        self, session_id: str, message_id: str, act_as: str | None = None
+    ) -> dict | None:
+        """The backend's stored LLM Judge result for one answer (or None)."""
+        await self.ensure_logged_in()
+        resp = await self._client.get(
+            f"/sessions/{session_id}/messages", headers=self._act_as(act_as)
+        )
+        resp.raise_for_status()
+        for m in resp.json():
+            if str(m.get("id")) == message_id:
+                return m.get("judge_scores")
+        return None
+
     async def stream_message(
         self, session_id: str, content: str, act_as: str | None = None
     ) -> AsyncIterator[tuple[str, object]]:
