@@ -15,6 +15,32 @@ DIMENSIONS = (
 )
 
 
+# RAGAS metrics (0-1), when the Spark publishes them with the Judge scores.
+RAGAS_METRICS = (
+    ("faithfulness", "Faithfulness"),
+    ("context_recall", "Context recall"),
+)
+
+
+def _ragas_md(scores: dict[str, Any] | None) -> str:
+    if not scores or (not scores.get("ragas") and not scores.get("ragas_state")):
+        return ""  # the Spark doesn't send RAGAS yet
+    if scores.get("ragas_state") == "unavailable":
+        return "_RAGAS scores unavailable._"
+    ragas = scores.get("ragas") or {}
+    rows = ["| Metric | Score | Comment |", "|---|---|---|"]
+    for key, label in RAGAS_METRICS:
+        e = ragas.get(key)
+        if e is None:
+            value = "pending"
+        elif e.get("value") is None:
+            value = "no reference"
+        else:
+            value = f"{float(e['value']):.2f}"
+        rows.append(f"| {label} | {value} | {_cell(e.get('comment') if e else '')} |")
+    return "**RAGAS (0–1)**\n\n" + "\n".join(rows)
+
+
 def _references_md(answer: str, citations: list[dict[str, Any]]) -> str:
     # The DGX answer often ends with its own "References" section already.
     if not citations or "reference" in answer.lower():
@@ -66,5 +92,10 @@ def _scores_md(scores: dict[str, Any] | None) -> str:
 def format_reply(
     answer: str, citations: list[dict[str, Any]], scores: dict[str, Any] | None
 ) -> str:
-    parts = [answer.rstrip(), _references_md(answer, citations), _scores_md(scores)]
+    parts = [
+        answer.rstrip(),
+        _references_md(answer, citations),
+        _scores_md(scores),
+        _ragas_md(scores),
+    ]
     return "\n\n".join(p for p in parts if p)
