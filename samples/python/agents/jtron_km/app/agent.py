@@ -18,9 +18,19 @@ from app.report import format_reply
 
 logger = logging.getLogger(__name__)
 
-# How long to hold the reply for the LLM Judge's scores (the backend gives up
-# after ~150 s). JTRON_JUDGE_WAIT=0 returns the answer without scores.
+# How long to hold the reply for the LLM Judge's and RAGAS scores. RAGAS often
+# lands a few minutes after the answer (the backend re-fetches it). The default
+# is 300 s; JTRON_JUDGE_WAIT=0 returns the answer without scores.
 _JUDGE_POLL_S = 5.0
+
+
+def _settled(scores: dict | None) -> bool:
+    """True when nothing more is expected: Judge done and RAGAS (if any) done."""
+    if scores is None:
+        return True
+    if scores.get("state") in ("waiting", "pending"):
+        return False
+    return scores.get("ragas_state") != "pending"
 
 
 class JtronKmAgent:
@@ -116,7 +126,7 @@ class JtronKmAgent:
     async def _wait_for_scores(
         self, session_id: str, message_id: str, user_email: str | None
     ) -> dict | None:
-        wait = float(os.getenv("JTRON_JUDGE_WAIT", "160"))
+        wait = float(os.getenv("JTRON_JUDGE_WAIT", "300"))
         if wait <= 0:
             return None
         deadline = time.monotonic() + wait
@@ -128,8 +138,8 @@ class JtronKmAgent:
                 )
             except Exception:  # noqa: BLE001
                 logger.warning("could not read judge scores for %s", message_id)
-            if scores is None or scores.get("state") != "waiting":
+            if _settled(scores):
                 return scores
             if time.monotonic() >= deadline:
-                return scores  # still "waiting"; reply says to check :9000
+                return scores  # still waiting/pending; the reply says so
             await asyncio.sleep(_JUDGE_POLL_S)
