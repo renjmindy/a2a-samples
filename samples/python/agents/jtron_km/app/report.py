@@ -100,12 +100,21 @@ def _scores_md(scores: dict[str, Any] | None) -> str:
     return head + "\n\n" + "\n".join(rows)
 
 
+def _review_md(scores: dict[str, Any] | None) -> str:
+    """The backend's SME review flag (low faithfulness / low context relevance)."""
+    review = (scores or {}).get("review") or {}
+    if not review.get("needs_review"):
+        return ""
+    return "**Needs SME review** · " + "; ".join(review.get("reasons") or [])
+
+
 def format_reply(
     answer: str, citations: list[dict[str, Any]], scores: dict[str, Any] | None
 ) -> str:
     parts = [
         answer.rstrip(),
         _references_md(answer, citations),
+        _review_md(scores),
         _scores_md(scores),
         _ragas_md(scores),
     ]
