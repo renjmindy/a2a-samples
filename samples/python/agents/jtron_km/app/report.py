@@ -16,9 +16,18 @@ DIMENSIONS = (
 
 
 # RAGAS metrics (0-1), when the Spark publishes them with the Judge scores.
+# Display order and labels; which ones arrive is set on the Spark (RAGAS_METRICS).
 RAGAS_METRICS = (
     ("faithfulness", "Faithfulness"),
+    ("response_groundedness", "Response groundedness"),
+    ("context_relevance", "Context relevance"),
+    ("context_precision_without_reference", "Context precision (no reference)"),
+    ("context_utilization", "Context utilization"),
     ("context_recall", "Context recall"),
+    ("context_precision_with_reference", "Context precision (with reference)"),
+    ("context_entity_recall", "Context entity recall"),
+    ("factual_correctness", "Factual correctness"),
+    ("noise_sensitivity", "Noise sensitivity (lower is better)"),
 )
 
 
@@ -28,16 +37,18 @@ def _ragas_md(scores: dict[str, Any] | None) -> str:
     if scores.get("ragas_state") == "unavailable":
         return "_RAGAS scores unavailable._"
     ragas = scores.get("ragas") or {}
+    known = dict(RAGAS_METRICS)
+    order = [k for k, _ in RAGAS_METRICS if k in ragas] + [k for k in ragas if k not in known]
+    if not order:
+        return "_RAGAS scores: still being scored. See :9000 shortly._"
     rows = ["| Metric | Score | Comment |", "|---|---|---|"]
-    for key, label in RAGAS_METRICS:
-        e = ragas.get(key)
-        if e is None:
-            value = "pending"
-        elif e.get("value") is None:
-            value = "no reference"
-        else:
-            value = f"{float(e['value']):.2f}"
-        rows.append(f"| {label} | {value} | {_cell(e.get('comment') if e else '')} |")
+    for key in order:
+        e = ragas[key]
+        value = "—" if e.get("value") is None else f"{float(e['value']):.2f}"
+        rows.append(f"| {known.get(key, key)} | {value} | {_cell(e.get('comment'))} |")
+    if scores.get("ragas_state") == "pending":
+        rows.append("")
+        rows.append("_More RAGAS scores may still arrive; see :9000._")
     return "**RAGAS (0–1)**\n\n" + "\n".join(rows)
 
 
