@@ -120,7 +120,9 @@ class JtronKmAgent:
         yield {
             "is_task_complete": True,
             "require_user_input": False,
-            "content": format_reply(final_text or "(no response)", citations, scores),
+            "content": format_reply(
+                final_text or "(no response)", citations, scores, message_id
+            ),
         }
 
     async def _wait_for_scores(

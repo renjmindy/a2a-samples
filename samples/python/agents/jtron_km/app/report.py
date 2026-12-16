@@ -112,7 +112,10 @@ def _review_md(scores: dict[str, Any] | None) -> str:
 
 
 def format_reply(
-    answer: str, citations: list[dict[str, Any]], scores: dict[str, Any] | None
+    answer: str,
+    citations: list[dict[str, Any]],
+    scores: dict[str, Any] | None,
+    message_id: str | None = None,
 ) -> str:
     parts = [
         answer.rstrip(),
@@ -120,5 +123,8 @@ def format_reply(
         _review_md(scores),
         _scores_md(scores),
         _ragas_md(scores),
+        # Hidden tag for the :9001 feedback box: a Markdown link-reference
+        # definition, which renders as nothing.
+        f'[jtron-answer]: # "{message_id}"' if message_id else "",
     ]
     return "\n\n".join(p for p in parts if p)
