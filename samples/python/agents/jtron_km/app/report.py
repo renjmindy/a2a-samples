@@ -107,8 +107,8 @@ def _review_md(scores: dict[str, Any] | None) -> str:
         return ""
     reasons = "; ".join(review.get("reasons") or [])
     if review.get("kind") == "documentation_gap":
-        return f"**Documentation gap** · not covered by the documents ({reasons})"
-    return "**Needs SME review** · " + reasons
+        return f"⏰ **Documentation gap** · not covered by the documents ({reasons})"
+    return "⏰ **Needs SME review** · " + reasons
 
 
 def format_reply(
