@@ -80,7 +80,9 @@ async def on_rate(e: me.ClickEvent):
     yield
 
 
-def on_comment_blur(e: me.InputBlurEvent):
+def on_comment_input(e: me.InputEvent):
+    # Kept as the user types, so "Save comment" always sends the current text (with
+    # on_blur, a quick click on Save could run before the text reached the state).
     me.state(AppState).feedback_comments[e.key.split('|', 1)[1]] = e.value
 
 
@@ -151,11 +153,23 @@ def feedback_box(answer_id: str):
         with me.box(style=me.Style(display='flex', align_items='center', gap=6)):
             me.text('Your feedback', style=me.Style(font_size=13, opacity=0.8))
             for value, label, tip, rotate in RATINGS:
+                selected = chosen == value
                 with me.content_button(
-                    type='stroked' if chosen == value else 'flat',
+                    type='flat',
                     on_click=on_rate,
                     key=f'{value}|{answer_id}',
-                    style=me.Style(min_width=44, opacity=1 if chosen in (None, value) else 0.5),
+                    style=me.Style(
+                        min_width=44,
+                        background=me.theme_var('primary') if selected else 'transparent',
+                        border=me.Border.all(
+                            me.BorderSide(
+                                width=2 if selected else 1,
+                                style='solid',
+                                color=me.theme_var('primary') if selected else me.theme_var('outline'),
+                            )
+                        ),
+                        opacity=1 if chosen is None or selected else 0.45,
+                    ),
                 ):
                     me.text(
                         label,
@@ -172,7 +186,7 @@ def feedback_box(answer_id: str):
             label='Comments or feedback on this answer (optional)',
             rows=2,
             value=state.feedback_comments.get(answer_id, ''),
-            on_blur=on_comment_blur,
+            on_input=on_comment_input,
             key=f'comment|{answer_id}',
             style=me.Style(width='100%'),
         )

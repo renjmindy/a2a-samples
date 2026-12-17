@@ -102,21 +102,35 @@ class JtronBackendClient:
             headers={"Accept": "text/event-stream", **self._act_as(act_as)},
         ) as resp:
             resp.raise_for_status()
-            event = "message"
+            # Server-sent events: an event's data may span several "data:" lines
+            # (a token with a line break in it); they are joined with "\n", and
+            # only the one space after "data:" is dropped. The event is complete
+            # at the blank line that ends it.
+            event, lines = "message", []
             async for raw in resp.aiter_lines():
                 if raw == "":
-                    event = "message"
+                    if lines:
+                        for item in self._sse_item(event, "\n".join(lines)):
+                            yield item
+                    event, lines = "message", []
+                    continue
+                if raw.startswith(":"):  # comment / keep-alive ping
                     continue
                 if raw.startswith("event:"):
                     event = raw[len("event:") :].strip()
                     continue
-                if not raw.startswith("data:"):
-                    continue
-                data = raw[len("data:") :].lstrip()
-                if event == "citation":
-                    try:
-                        yield "citation", json.loads(data)
-                    except json.JSONDecodeError:
-                        yield "citation", {"raw": data}
-                else:
-                    yield event, data
+                if raw.startswith("data:"):
+                    value = raw[len("data:") :]
+                    lines.append(value[1:] if value.startswith(" ") else value)
+            if lines:  # stream ended without the final blank line
+                for item in self._sse_item(event, "\n".join(lines)):
+                    yield item
+
+    @staticmethod
+    def _sse_item(event: str, data: str) -> list[tuple[str, object]]:
+        if event == "citation":
+            try:
+                return [("citation", json.loads(data))]
+            except json.JSONDecodeError:
+                return [("citation", {"raw": data})]
+        return [(event, data)]
