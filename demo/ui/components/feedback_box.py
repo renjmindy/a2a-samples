@@ -94,9 +94,15 @@ async def on_save_comment(e: me.ClickEvent):
 
 
 async def on_show_scores(e: me.ClickEvent):
+    """Toggle: open (and load the latest scores) or close the score section."""
     token = _token()  # read before any await
     answer_id = e.key.split('|', 1)[1]
     state = me.state(AppState)
+    if state.feedback_scores_open.get(answer_id):
+        state.feedback_scores_open[answer_id] = False
+        yield
+        return
+    state.feedback_scores_open[answer_id] = True
     if not token:
         state.feedback_scores[answer_id] = '_Scores not loaded: please sign in again._'
         yield
@@ -126,16 +132,22 @@ def feedback_box(answer_id: str):
             margin=me.Margin(top=2, bottom=12), max_width=720,
         )
     ):
+        is_open = bool(state.feedback_scores_open.get(answer_id))
         with me.box(style=me.Style(display='flex')):
             me.button(
-                '📊 Show scores',
+                '📊 Hide scores' if is_open else '📊 Show scores',
                 on_click=on_show_scores,
                 key=f'scores|{answer_id}',
                 type='stroked',
             )
-        shown = state.feedback_scores.get(answer_id)
-        if shown:
-            me.markdown(shown, style=me.Style(font_size=13))
+        # Always rendered, only hidden when closed: inserting it on demand shifted the
+        # elements after it, and mesop's page update then duplicated the keyed rating
+        # buttons below on every click.
+        with me.box(style=me.Style(display='block' if is_open else 'none')):
+            me.markdown(
+                state.feedback_scores.get(answer_id) or ' ',
+                style=me.Style(font_size=13),
+            )
         with me.box(style=me.Style(display='flex', align_items='center', gap=6)):
             me.text('Your feedback', style=me.Style(font_size=13, opacity=0.8))
             for value, label, tip, rotate in RATINGS:
