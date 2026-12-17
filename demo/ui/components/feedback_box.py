@@ -9,7 +9,6 @@ in the same table as feedback given on :9000.
 
 from __future__ import annotations
 
-import dataclasses
 import re
 
 import httpx
@@ -18,6 +17,7 @@ import mesop as me
 from flask import request as flask_request
 
 from service import jtron_auth
+from state.state import AppState
 
 ANSWER_ID = re.compile(r'\[jtron-answer\]: # "([0-9a-fA-F-]{36})"')
 
@@ -26,13 +26,6 @@ RATINGS = (  # value, label, tooltip, rotate the thumb sideways
     ('flat', '👍', 'So-so', True),
     ('down', '👎', 'Bad answer', False),
 )
-
-
-@me.stateclass
-class FeedbackState:
-    ratings: dict[str, str] = dataclasses.field(default_factory=dict)
-    comments: dict[str, str] = dataclasses.field(default_factory=dict)
-    notes: dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 def answer_id_of(message) -> str | None:
@@ -73,35 +66,35 @@ async def _save(token: str | None, answer_id: str, body: dict) -> str:
 async def on_rate(e: me.ClickEvent):
     token = _token()  # read before any await
     rating, answer_id = e.key.split('|', 1)
-    state = me.state(FeedbackState)
-    new = None if state.ratings.get(answer_id) == rating else rating  # click again clears
+    state = me.state(AppState)
+    new = None if state.feedback_ratings.get(answer_id) == rating else rating  # click again clears
     error = await _save(token, answer_id, {'rating': new})
     if not error:
         if new:
-            state.ratings[answer_id] = new
+            state.feedback_ratings[answer_id] = new
         else:
-            state.ratings.pop(answer_id, None)
-    state.notes[answer_id] = error or ('Rating saved' if new else 'Rating cleared')
+            state.feedback_ratings.pop(answer_id, None)
+    state.feedback_notes[answer_id] = error or ('Rating saved' if new else 'Rating cleared')
     yield
 
 
 def on_comment_blur(e: me.InputBlurEvent):
-    me.state(FeedbackState).comments[e.key.split('|', 1)[1]] = e.value
+    me.state(AppState).feedback_comments[e.key.split('|', 1)[1]] = e.value
 
 
 async def on_save_comment(e: me.ClickEvent):
     token = _token()
     answer_id = e.key.split('|', 1)[1]
-    state = me.state(FeedbackState)
-    error = await _save(token, answer_id, {'comment': state.comments.get(answer_id, '')})
-    state.notes[answer_id] = error or 'Comment saved'
+    state = me.state(AppState)
+    error = await _save(token, answer_id, {'comment': state.feedback_comments.get(answer_id, '')})
+    state.feedback_notes[answer_id] = error or 'Comment saved'
     yield
 
 
 @me.component
 def feedback_box(answer_id: str):
-    state = me.state(FeedbackState)
-    chosen = state.ratings.get(answer_id)
+    state = me.state(AppState)
+    chosen = state.feedback_ratings.get(answer_id)
     with me.box(
         style=me.Style(
             display='flex', flex_direction='column', gap=4,
@@ -125,13 +118,13 @@ def feedback_box(answer_id: str):
                             transform='rotate(-90deg)' if rotate else None,
                         ),
                     )
-            note = state.notes.get(answer_id)
+            note = state.feedback_notes.get(answer_id)
             if note:
                 me.text(note, style=me.Style(font_size=12, opacity=0.8))
         me.textarea(
             label='Comments or feedback on this answer (optional)',
             rows=2,
-            value=state.comments.get(answer_id, ''),
+            value=state.feedback_comments.get(answer_id, ''),
             on_blur=on_comment_blur,
             key=f'comment|{answer_id}',
             style=me.Style(width='100%'),

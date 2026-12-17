@@ -86,6 +86,12 @@ class AppState:
     background_tasks: dict[str, str] = dataclasses.field(default_factory=dict)
     message_aliases: dict[str, str] = dataclasses.field(default_factory=dict)
     # This is used to track the data entered in a form
+    # :9001 answer feedback (components/feedback_box.py), keyed by backend answer id.
+    # Kept on AppState rather than a new stateclass: mesop restores states by
+    # position, so a new class would shift them and break pages open at a restart.
+    feedback_ratings: dict[str, str] = dataclasses.field(default_factory=dict)
+    feedback_comments: dict[str, str] = dataclasses.field(default_factory=dict)
+    feedback_notes: dict[str, str] = dataclasses.field(default_factory=dict)
     completed_forms: dict[str, dict[str, Any] | None] = dataclasses.field(
         default_factory=dict
     )
