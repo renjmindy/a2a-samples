@@ -1,4 +1,4 @@
-"""Rating (up / flat / down) and comment under each KM agent answer, as on :9000.
+"""Under each KM agent answer: "📊 Show scores", then rating (up / flat / down) and comment.
 
 The KM agent ends each reply with a hidden Markdown line naming the backend
 answer, `[jtron-answer]: # "<uuid>"` (a link-reference definition, which renders
@@ -18,6 +18,8 @@ from flask import request as flask_request
 
 from service import jtron_auth
 from state.state import AppState
+
+from .scores_md import scores_markdown
 
 ANSWER_ID = re.compile(r'\[jtron-answer\]: # "([0-9a-fA-F-]{36})"')
 
@@ -91,6 +93,29 @@ async def on_save_comment(e: me.ClickEvent):
     yield
 
 
+async def on_show_scores(e: me.ClickEvent):
+    token = _token()  # read before any await
+    answer_id = e.key.split('|', 1)[1]
+    state = me.state(AppState)
+    if not token:
+        state.feedback_scores[answer_id] = '_Scores not loaded: please sign in again._'
+        yield
+        return
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=10.0) as client:
+            r = await client.get(
+                f'{jtron_auth.backend_url()}/messages/{answer_id}/scores',
+                cookies={'jtron_session': token},
+            )
+        if r.status_code == 200:
+            state.feedback_scores[answer_id] = scores_markdown(r.json().get('judge_scores'))
+        else:
+            state.feedback_scores[answer_id] = f'_Scores not loaded ({r.status_code})._'
+    except Exception as exc:  # noqa: BLE001
+        state.feedback_scores[answer_id] = f'_Scores not loaded: {exc}_'
+    yield
+
+
 @me.component
 def feedback_box(answer_id: str):
     state = me.state(AppState)
@@ -101,6 +126,16 @@ def feedback_box(answer_id: str):
             margin=me.Margin(top=2, bottom=12), max_width=720,
         )
     ):
+        with me.box(style=me.Style(display='flex')):
+            me.button(
+                '📊 Show scores',
+                on_click=on_show_scores,
+                key=f'scores|{answer_id}',
+                type='stroked',
+            )
+        shown = state.feedback_scores.get(answer_id)
+        if shown:
+            me.markdown(shown, style=me.Style(font_size=13))
         with me.box(style=me.Style(display='flex', align_items='center', gap=6)):
             me.text('Your feedback', style=me.Style(font_size=13, opacity=0.8))
             for value, label, tip, rotate in RATINGS:

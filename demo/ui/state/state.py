@@ -92,6 +92,8 @@ class AppState:
     feedback_ratings: dict[str, str] = dataclasses.field(default_factory=dict)
     feedback_comments: dict[str, str] = dataclasses.field(default_factory=dict)
     feedback_notes: dict[str, str] = dataclasses.field(default_factory=dict)
+    # "📊 Show scores": the rendered score tables per answer id.
+    feedback_scores: dict[str, str] = dataclasses.field(default_factory=dict)
     completed_forms: dict[str, dict[str, Any] | None] = dataclasses.field(
         default_factory=dict
     )
