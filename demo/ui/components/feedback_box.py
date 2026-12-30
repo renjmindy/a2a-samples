@@ -23,6 +23,17 @@ from .scores_md import scores_markdown
 
 ANSWER_ID = re.compile(r'\[jtron-answer\]: # "([0-9a-fA-F-]{36})"')
 
+# The Spark's fixed replies to a greeting, thanks or goodbye; the backend keeps no scores
+# for them. Same list as FIXED_REPLIES in the jtron backend's app/review.py.
+FIXED_REPLIES = frozenset({
+    '您好！我是維修知識助理，可以協助您查詢設備維修與保養手冊。請問您想查詢什麼問題？',
+    '不客氣！如果還有設備維修或保養的問題，歡迎隨時提問。',
+    '再見！有需要時歡迎隨時提問。',
+    'Hello! I can help you look things up in the equipment maintenance manuals. What would you like to know?',
+    "You're welcome! Feel free to ask if you have more maintenance questions.",
+    'Goodbye! Come back any time you have a question.',
+})
+
 RATINGS = (  # value, label, tooltip, rotate the thumb sideways
     ('up', '👍', 'Good answer', False),
     ('flat', '👍', 'So-so', True),
@@ -38,6 +49,14 @@ def answer_id_of(message) -> str | None:
             if m:
                 return m.group(1)
     return None
+
+
+def has_scores(message) -> bool:
+    """False for a fixed greeting reply, which is never scored."""
+    return not any(
+        isinstance(content, str) and ANSWER_ID.sub('', content).strip() in FIXED_REPLIES
+        for content, _ in message.content or []
+    )
 
 
 def _token() -> str | None:
@@ -125,7 +144,7 @@ async def on_show_scores(e: me.ClickEvent):
 
 
 @me.component
-def feedback_box(answer_id: str):
+def feedback_box(answer_id: str, show_scores: bool = True):
     state = me.state(AppState)
     chosen = state.feedback_ratings.get(answer_id)
     with me.box(
@@ -134,22 +153,23 @@ def feedback_box(answer_id: str):
             margin=me.Margin(top=2, bottom=12), max_width=720,
         )
     ):
-        is_open = bool(state.feedback_scores_open.get(answer_id))
-        with me.box(style=me.Style(display='flex')):
-            me.button(
-                '📊 Hide scores' if is_open else '📊 Show scores',
-                on_click=on_show_scores,
-                key=f'scores|{answer_id}',
-                type='stroked',
-            )
-        # Always rendered, only hidden when closed: inserting it on demand shifted the
-        # elements after it, and mesop's page update then duplicated the keyed rating
-        # buttons below on every click.
-        with me.box(style=me.Style(display='block' if is_open else 'none')):
-            me.markdown(
-                state.feedback_scores.get(answer_id) or ' ',
-                style=me.Style(font_size=13),
-            )
+        if show_scores:
+            is_open = bool(state.feedback_scores_open.get(answer_id))
+            with me.box(style=me.Style(display='flex')):
+                me.button(
+                    '📊 Hide scores' if is_open else '📊 Show scores',
+                    on_click=on_show_scores,
+                    key=f'scores|{answer_id}',
+                    type='stroked',
+                )
+            # Always rendered, only hidden when closed: inserting it on demand shifted the
+            # elements after it, and mesop's page update then duplicated the keyed rating
+            # buttons below on every click.
+            with me.box(style=me.Style(display='block' if is_open else 'none')):
+                me.markdown(
+                    state.feedback_scores.get(answer_id) or ' ',
+                    style=me.Style(font_size=13),
+                )
         with me.box(style=me.Style(display='flex', align_items='center', gap=6)):
             me.text('Your feedback', style=me.Style(font_size=13, opacity=0.8))
             for value, label, tip, rotate in RATINGS:

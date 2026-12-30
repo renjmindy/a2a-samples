@@ -12,7 +12,7 @@ from state.host_agent_service import (
     convert_message_to_state,
 )
 from .chat_bubble import chat_bubble
-from .feedback_box import answer_id_of, feedback_box
+from .feedback_box import answer_id_of, feedback_box, has_scores
 from .form_render import is_form, render_form, form_sent
 from a2a.types import Message, TextPart, Part, Role
 from state.host_agent_service import (
@@ -161,7 +161,7 @@ def conversation():
                 chat_bubble(message, message.message_id)
                 answer_id = answer_id_of(message) if message.role == 'agent' else None
                 if answer_id:
-                    feedback_box(answer_id)
+                    feedback_box(answer_id, has_scores(message))
 
         with me.box(
             style=me.Style(
