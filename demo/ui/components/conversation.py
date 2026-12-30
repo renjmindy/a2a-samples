@@ -26,6 +26,21 @@ from .chat_bubble import chat_bubble
 from .form_render import form_sent, is_form, render_form
 
 
+# Shown at the top of every conversation, before the first question. Display only: it is not
+# a saved message, so it is never sent to an agent. Same wording as JAAP's :9000 page.
+GREETING = StateMessage(
+    message_id='greeting',
+    role='agent',
+    content=[
+        (
+            '您好！我是維修知識助理，可以協助您查詢設備維修與保養手冊。'
+            '請問您想查詢什麼問題？',
+            'text/plain',
+        )
+    ],
+)
+
+
 @me.stateclass
 class PageState:
     """Local Page State"""
@@ -129,6 +144,7 @@ def conversation():
             flex_direction='column',
         )
     ):
+        chat_bubble(GREETING, GREETING.message_id)
         for message in app_state.messages:
             if is_form(message):
                 render_form(message, app_state)
