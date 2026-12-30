@@ -17,6 +17,7 @@ dependencies = [
     "google-genai>=1.9.0",
     "google-adk>=1.0.0",
     "litellm>=1.0.0",
+    "opencc-python-reimplemented>=0.1.7",
 ]
 
 [tool.hatch.build.targets.wheel]

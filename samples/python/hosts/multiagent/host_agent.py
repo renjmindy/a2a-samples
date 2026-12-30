@@ -26,6 +26,7 @@ from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
+from .language import LANGUAGE_RULE, to_traditional
 from .remote_agent_connection import RemoteAgentConnections, TaskUpdateCallback
 
 
@@ -91,6 +92,7 @@ class HostAgent:
             name='host_agent',
             instruction=self.root_instruction,
             before_model_callback=self.before_model_callback,
+            after_model_callback=self.after_model_callback,
             description=(
                 'This agent orchestrates the decomposition of the user request into'
                 ' tasks that can be performed by the child agents.'
@@ -118,6 +120,8 @@ Be sure to include the remote agent name when you respond to the user.
 Please rely on tools to address the request, and don't make up the response. If you are not sure, please ask the user for more details.
 Focus on the most recent parts of the conversation primarily.
 
+{LANGUAGE_RULE}
+
 Agents:
 {self.agents}
 
@@ -141,6 +145,19 @@ Current agent: {current_agent['active_agent']}
         state = callback_context.state
         if 'session_active' not in state or not state['session_active']:
             state['session_active'] = True
+
+    def after_model_callback(
+        self, callback_context: CallbackContext, llm_response
+    ):
+        """Traditional Chinese in the host's own replies and in what it delegates."""
+        content = llm_response.content
+        for part in (content.parts if content else None) or []:
+            if part.text:
+                part.text = to_traditional(part.text)
+            call = part.function_call
+            if call and call.args and isinstance(call.args.get('message'), str):
+                call.args['message'] = to_traditional(call.args['message'])
+        return llm_response
 
     def list_remote_agents(self):
         """List the available remote agents you can use to delegate the task."""
@@ -250,7 +267,7 @@ async def convert_parts(parts: list[Part], tool_context: ToolContext):
 
 async def convert_part(part: Part, tool_context: ToolContext):
     if part.root.kind == 'text':
-        return part.root.text
+        return to_traditional(part.root.text)
     elif part.root.kind == 'data':
         return part.root.data
     elif part.root.kind == 'file':
