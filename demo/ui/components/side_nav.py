@@ -88,7 +88,7 @@ def sidenav(current_page: str):
                         with me.tooltip(message='Expand menu'):
                             me.icon(icon='menu')
                 if app_state.sidenav_open:
-                    me.text('STUDIO', style=_FANCY_TEXT_GRADIENT)
+                    me.text('JAAP STUDIO', style=_FANCY_TEXT_GRADIENT)
             me.box(style=me.Style(height=16))
             for idx, page in enumerate(page_json):
                 menu_item(
